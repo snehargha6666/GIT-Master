@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <title>Git Master Desktop</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 20px;
+    }
+
+    label {
+      display: block;
+      margin-top: 15px;
+    }
+
+    input,
+    button {
+      width: 100%;
+      padding: 8px;
+      margin-top: 5px;
+      box-sizing: border-box;
+    }
+
+    button {
+      background-color: #007bff;
+      color: white;
+      border: none;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background-color: #0056b3;
+    }
+
+    #status {
+      margin-top: 20px;
+      padding: 10px;
+      background: #f8f9fa;
+      border-radius: 4px;
+    }
+
+    .success {
+      color: #28a745;
+    }
+
+    .error {
+      color: #dc3545;
+    }
+
+    .info {
+      color: #6c757d;
+    }
+
+    #file-status {
+      margin-top: 20px;
+    }
+
+    ul {
+      list-style: none;
+      padding: 0;
+    }
+
+    li {
+      font-family: monospace;
+    }
+
+    .empty {
+      color: gray;
+      font-style: italic;
+    }
+  </style>
+</head>
+
+<body>
+  <h1>Git Simple Desktop</h1>
+
+  <button id="folder-btn">Choose Folder</button>
+  <div id="folder-path">No folder selected</div>
+
+  <input id="repo-url" placeholder="GitHub repo URL" />
+  <input id="commit-message" placeholder="Commit message" />
+
+  <button id="start-tracking">Start Tracking</button>
+  <button id="save-version">Save Version</button>
+  <button id="upload">Upload</button>
+  <button id="pull">Pull from GitHub</button>
+  <button id="refresh-status">Refresh Status</button>
+
+  <div id="status"></div>
+
+  <div id="file-status">
+    <h3>Changed Files</h3>
+
+    <strong>Untracked:</strong>
+    <ul id="untracked-list"></ul>
+
+    <strong>Modified:</strong>
+    <ul id="modified-list"></ul>
+
+    <strong>Staged:</strong>
+    <ul id="staged-list"></ul>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+
+      const gitAPI = window.gitAPI;
+      const dialogAPI = window.dialogAPI;
+
+      const folderBtn = document.getElementById('folder-btn');
+      const folderPathDiv = document.getElementById('folder-path');
+      const repoUrlInput = document.getElementById('repo-url');
+      const commitInput = document.getElementById('commit-message');
+
+      const untrackedList = document.getElementById('untracked-list');
+      const modifiedList = document.getElementById('modified-list');
+      const stagedList = document.getElementById('staged-list');
+
+      let selectedFolder = null;
+
+      function showStatus(msg, type = 'info') {
+        const el = document.getElementById('status');
+        el.textContent = msg;
+        el.className = type;
+      }
+
+      async function refreshFileStatus() {
+        if (!selectedFolder) return;
+
+        const result = await gitAPI.getStatus(selectedFolder);
+        if (!result.success) return;
+
+        const { staged, modified, untracked } = result.data;
+
+        function fill(el, items) {
+          el.innerHTML = '';
+          if (!items.length) {
+            el.innerHTML = '<li class="empty">(none)</li>';
+            return;
+          }
+          items.forEach(f => {
+            const li = document.createElement('li');
+            li.textContent = f;
+            el.appendChild(li);
+          });
+        }
+
+        fill(untrackedList, untracked);
+        fill(modifiedList, modified);
+        fill(stagedList, staged);
+      }
+
+      document.getElementById('refresh-status').addEventListener('click', refreshFileStatus);
+
+      folderBtn.addEventListener('click', async () => {
+        const path = await dialogAPI.showOpenDialog();
+        if (path) {
+          selectedFolder = path;
+          folderPathDiv.textContent = path;
+          await refreshFileStatus();
+        }
+      });
+
+      document.getElementById('save-version').addEventListener('click', async () => {
+        const msg = commitInput.value.trim();
+        if (!msg) return;
+
+        const res = await gitAPI.commitAll(selectedFolder, msg);
+        if (res.success) {
+          showStatus('Saved!', 'success');
+          await refreshFileStatus();
+        }
+      });
+
+      document.getElementById('upload').addEventListener('click', async () => {
+        const res = await gitAPI.push(selectedFolder);
+        if (res.success) {
+          showStatus('Pushed!', 'success');
+          await refreshFileStatus();
+        }
+      });
+
+      document.getElementById('start-tracking').addEventListener('click', async () => {
+        if (!selectedFolder) return;
+
+        const repoUrl = repoUrlInput.value.trim();
+        if (!repoUrl) return;
+
+        await gitAPI.initRepo(selectedFolder);
+        await gitAPI.connectRemote(selectedFolder, repoUrl);
+
+        showStatus('Tracking started!', 'success');
+      });
+
+      document.getElementById('save-version').addEventListener('click', async () => {
+        if (!selectedFolder) return;
+
+        const msg = commitInput.value.trim();
+        if (!msg) return;
+
+        const res = await gitAPI.commitAll(selectedFolder, msg);
+
+        if (res.success) {
+          showStatus('Saved!', 'success');
+          await refreshFileStatus();
+        }
+      });
+
+      document.getElementById('pull').addEventListener('click', async () => {
+        if (!selectedFolder) {
+          showStatus('Please select a folder first.', 'error');
+          return;
+        }
+
+        showStatus('Pulling from GitHub...', 'info');
+        const result = await gitAPI.pull(selectedFolder);
+
+        if (result.success) {
+          if (result.data.updated) {
+            showStatus('Pulled latest changes', 'success');
+          } else {
+            showStatus('Already up to date', 'info');
+          }
+          await refreshFileStatus();
+        } else {
+          showStatus(result.error || 'Failed to pull changes', 'error');
+        }
+      });
+    });
+  </script>
+</body>
+
+</html>

@@ -1,0 +1,14 @@
+{
+  "name": "git-simple-desktop",
+  "version": "1.0.0",
+  "description": "Minimal desktop UI for simplifying Git usage",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^30.0.0"
+  }
+}
